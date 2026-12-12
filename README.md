@@ -119,3 +119,35 @@ UNION is appropriate when unique subscribers are required. UNION ALL is appropri
 | fk_unknown_subscriber | Prevents a ticket from referencing a subscriber who does not exist. | Orphan tickets could not be reliably linked to customers, affecting support and retention analysis. |
 
 All five invalid inserts raised `sqlite3.IntegrityError`. The defaults test also confirmed that a new subscriber receives country `India` and support_calls_30d `0` when those values are omitted.
+
+## Part C — Statistical Evidence
+
+### C-1: Descriptive Statistics and Outlier Detection
+- Calculated descriptive statistics for closed tickets.
+- Detected outliers using IQR and population z-score methods.
+- Outputs: `descriptives.csv`, `outliers.csv`.
+
+### C-2: Sampling and Central Limit Theorem
+- Compared simple random, stratified, and convenience sampling.
+- Simulated 500 sample means to demonstrate the Central Limit Theorem.
+- Outputs: `sampling.csv`, `clt.json`.
+
+### C-3: Hypothesis Testing
+- Performed five hypothesis tests:
+  - One-sample t-test
+  - Two-sample t-test
+  - Paired t-test
+  - One-way ANOVA
+  - Chi-square test
+- Output: `hypothesis_tests.csv`.
+
+### C-4: Confidence Intervals and Error Rates
+- Calculated 95% confidence intervals for four metro cities.
+- Simulated rejection rates for four statistical scenarios.
+- Outputs: `confidence_intervals.csv`, `error_rates.csv`.
+
+### C-5: Charts and Automated Tests
+- Created city bar chart, resolution histogram, and subscriber correlation heatmap.
+- Added automated chart tests using pytest.
+- Test result: 3 passed.
+- Output: `pytest_charts.txt`.
