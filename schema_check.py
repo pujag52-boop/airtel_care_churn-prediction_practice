@@ -2,12 +2,20 @@
 import pandas as pd
 from pathlib import Path
 
-# Project paths
+
+# --------------------------------------------------
+# 1. PROJECT PATHS
+# --------------------------------------------------
+
 DATA_DIR = Path("data")
 CLEAN_DIR = DATA_DIR / "clean"
 OUTPUT_DIR = Path("outputs")
 
-# Schema definition
+
+# --------------------------------------------------
+# 2. SCHEMA DEFINITION
+# --------------------------------------------------
+
 SCHEMA = {
     "subscriber_id": {
         "type": "str",
@@ -16,12 +24,19 @@ SCHEMA = {
     "plan_id": {
         "type": "str",
         "required": True,
-        "allowed": ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08"]
+        "allowed": [
+            "P01", "P02", "P03", "P04",
+            "P05", "P06", "P07", "P08"
+        ]
     },
     "contract": {
         "type": "str",
         "required": True,
-        "allowed": ["month-to-month", "one-year", "two-year"]
+        "allowed": [
+            "month-to-month",
+            "one-year",
+            "two-year"
+        ]
     },
     "tenure_months": {
         "type": "int",
@@ -49,81 +64,143 @@ SCHEMA = {
 }
 
 
-def is_missing(value):
-    return str(value).strip().lower() in ["", "na", "null", "none"]
+# --------------------------------------------------
+# 3. MISSING VALUE CHECK
+# --------------------------------------------------
 
+def is_missing(value):
+
+    return str(value).strip().lower() in [
+        "",
+        "na",
+        "null",
+        "none"
+    ]
+
+
+# --------------------------------------------------
+# 4. SAFE NUMERIC CONVERSION
+# --------------------------------------------------
 
 def safe_int(value):
+
     try:
         return int(value)
+
     except (ValueError, TypeError):
         return None
 
 
 def safe_float(value):
+
     try:
         return float(value)
+
     except (ValueError, TypeError):
         return None
 
 
-def validate_record(record):
+# --------------------------------------------------
+# 5. VALIDATE ONE RECORD
+# --------------------------------------------------
+
+def validate_record(record, schema):
+
     violations = []
 
-    for field, rules in SCHEMA.items():
+    for field, rules in schema.items():
+
         value = record.get(field, "")
 
-        # Required value check
+        # Check required values.
         if rules["required"] and is_missing(value):
+
             violations.append((field, "required"))
+
+            # Stop checking this field.
             continue
 
-        # Type validation
+        # Check data type.
         if rules["type"] == "int":
+
             converted_value = safe_int(value)
 
             if converted_value is None:
+
                 violations.append((field, "type"))
                 continue
 
         elif rules["type"] == "float":
+
             converted_value = safe_float(value)
 
             if converted_value is None:
+
                 violations.append((field, "type"))
                 continue
 
         else:
+
             converted_value = str(value)
 
-        # Minimum value check
-        if "min" in rules and converted_value < rules["min"]:
+        # Check minimum value.
+        if (
+            "min" in rules
+            and converted_value < rules["min"]
+        ):
+
             violations.append((field, "min"))
 
-        # Maximum value check
-        if "max" in rules and converted_value > rules["max"]:
+        # Check maximum value.
+        if (
+            "max" in rules
+            and converted_value > rules["max"]
+        ):
+
             violations.append((field, "max"))
 
-        # Allowed values check
-        if "allowed" in rules and converted_value not in rules["allowed"]:
+        # Check allowed values.
+        if (
+            "allowed" in rules
+            and converted_value not in rules["allowed"]
+        ):
+
             violations.append((field, "allowed"))
 
     return violations
 
 
+# --------------------------------------------------
+# 6. VALIDATE COMPLETE FILE
+# --------------------------------------------------
+
 def validate_file(file_path, stage):
-    df = pd.read_csv(file_path, dtype=str, keep_default_na=False)
+
+    df = pd.read_csv(
+        file_path,
+        dtype=str,
+        keep_default_na=False
+    )
 
     validation_results = []
+
     rows_with_any_violation = 0
 
     for _, row in df.iterrows():
-        record_violations = validate_record(row.to_dict())
+
+        record = row.to_dict()
+
+        record_violations = validate_record(
+            record,
+            SCHEMA
+        )
 
         if record_violations:
+
             rows_with_any_violation += 1
 
         for field, rule in record_violations:
+
             validation_results.append({
                 "stage": stage,
                 "field": field,
@@ -131,19 +208,31 @@ def validate_file(file_path, stage):
                 "violations": 1
             })
 
-    return validation_results, rows_with_any_violation, len(df)
+    return (
+        validation_results,
+        rows_with_any_violation,
+        len(df)
+    )
 
+
+# --------------------------------------------------
+# 7. RUN RAW AND CLEAN VALIDATION
+# --------------------------------------------------
 
 def run_validation():
+
     raw_file = DATA_DIR / "raw_subscribers.csv"
+
     clean_file = CLEAN_DIR / "subscribers.csv"
 
     all_results = []
 
-    # Validate raw data
+    # Validate raw subscribers.
     raw_results, raw_violations, raw_rows = validate_file(
-        raw_file, "raw"
+        raw_file,
+        "raw"
     )
+
     all_results.extend(raw_results)
 
     all_results.append({
@@ -160,10 +249,12 @@ def run_validation():
         "violations": raw_rows
     })
 
-    # Validate clean data
+    # Validate cleaned subscribers.
     clean_results, clean_violations, clean_rows = validate_file(
-        clean_file, "clean"
+        clean_file,
+        "clean"
     )
+
     all_results.extend(clean_results)
 
     all_results.append({
@@ -180,12 +271,17 @@ def run_validation():
         "violations": clean_rows
     })
 
-    # Save validation report
+    # Create validation report.
     OUTPUT_DIR.mkdir(exist_ok=True)
 
     report = pd.DataFrame(
         all_results,
-        columns=["stage", "field", "rule", "violations"]
+        columns=[
+            "stage",
+            "field",
+            "rule",
+            "violations"
+        ]
     )
 
     report.to_csv(
@@ -193,9 +289,15 @@ def run_validation():
         index=False
     )
 
-    print("SCHEMA VALIDATION COMPLETED")
+    print("\nSCHEMA VALIDATION COMPLETED")
+
     print(report.to_string(index=False))
 
 
+# --------------------------------------------------
+# 8. MAIN EXECUTION
+# --------------------------------------------------
+
 if __name__ == "__main__":
+
     run_validation()
