@@ -71,3 +71,51 @@ python generate_data.py
 
 Run this script only once. Do not manually modify the generated data files.
 
+## Part B — Relational Layer and SQL Answers
+
+### B-1. Query Engine Trade-offs and Set Operations
+
+**Query engine choice for a 100-million-row nightly job**
+
+For a large analytical workload of approximately 100 million rows, I would choose DuckDB for the nightly analytical queries. DuckDB is designed for analytical processing and can efficiently execute aggregations and window functions over large datasets.
+
+The current benchmark was performed on a much smaller dataset, so these timings should not be treated as proof of performance at 100 million rows.
+
+Measured execution times on the current dataset:
+
+| Engine | Q07 (seconds) | Q08 (seconds) |
+|---|---:|---:|
+| SQLite | 0.013004 | 0.049767 |
+| Pandas | 0.011169 | 0.491929 |
+| DuckDB | 0.042037 | 0.046311 |
+
+SQLite and Pandas were competitive for Q07 on this small dataset. DuckDB and SQLite were faster than Pandas for Q08. For a much larger analytical workload, DuckDB is my preferred choice because of its analytical query execution design.
+
+**UNION versus UNION ALL**
+
+The set-operation results were:
+
+- UNION ALL: 1501
+- UNION: 1261
+- INTERSECT: 240
+- Billing only (EXCEPT): 642
+
+UNION ALL retains duplicate subscriber IDs when a subscriber appears in both billing and router results. UNION removes duplicates and returns distinct subscriber IDs.
+
+The difference is 240, which matches the intersection count. Therefore:
+
+1501 = 1261 + 240
+
+UNION is appropriate when unique subscribers are required. UNION ALL is appropriate when duplicate occurrences must be preserved.
+
+### B-2. Constraint Test Explanations
+
+| Test | Mistake prevented | Downstream risk if allowed |
+|---|---|---|
+| fk_unknown_plan | Prevents a subscriber from referencing a plan that does not exist. | Subscriber records could refer to invalid plans, causing incorrect plan summaries and reporting. |
+| pk_duplicate | Prevents duplicate subscriber IDs. | A subscriber could be represented more than once, causing incorrect counts and inconsistent customer records. |
+| unique_phone | Prevents two subscribers from using the same phone number. | Customer identity could become ambiguous, leading to incorrect communication and support handling. |
+| not_null_name | Prevents a subscriber record from having a missing name. | Customer records would be incomplete and could cause problems in reporting and customer-facing workflows. |
+| fk_unknown_subscriber | Prevents a ticket from referencing a subscriber who does not exist. | Orphan tickets could not be reliably linked to customers, affecting support and retention analysis. |
+
+All five invalid inserts raised `sqlite3.IntegrityError`. The defaults test also confirmed that a new subscriber receives country `India` and support_calls_30d `0` when those values are omitted.
