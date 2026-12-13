@@ -151,3 +151,42 @@ All five invalid inserts raised `sqlite3.IntegrityError`. The defaults test also
 - Added automated chart tests using pytest.
 - Test result: 3 passed.
 - Output: `pytest_charts.txt`.
+Two columns were identified as leakage features:
+
+1. retention_offer_declined: This records whether a subscriber declined a retention offer. The offer and the subscriber's response happen after the point when we want to predict churn. Therefore, this information would not be available at prediction time.
+
+2. cancellation_reason: This records the reason for cancellation, which is known only after the subscriber has cancelled. Using it to predict churn would reveal information from the future.
+
+Production check: Maintain a point-in-time feature availability check. Every model feature must be verified as available before the prediction timestamp. Features recorded after that timestamp must be rejected.
+**D-2. Model Selection and Trade-off**
+
+I would ship Logistic Regression (`lr`). It achieved the highest cross-validation F1 score of 0.5432 ± 0.0345 and the highest mean CV ROC AUC of 0.8779 ± 0.0294. Its training accuracy (90.10%) is close to its CV accuracy (89.90%), indicating good generalisation with little evidence of overfitting. Its mean fit time was approximately 0.323 seconds.
+
+I would reject `dt_entropy` because its training accuracy was 100%, but its CV accuracy was only 83.56% and its CV AUC was 0.6545, showing severe overfitting. I would also reject `rf_100`: its training accuracy was 99.97%, while CV accuracy was 89.63%. Its CV AUC (0.8562) was lower than Logistic Regression, and its mean fit time was higher at approximately 0.394 seconds.
+
+The trade-off is that Logistic Regression is relatively fast and interpretable, but may not capture complex nonlinear relationships as effectively as more complex models.
+**D-3. Imbalance Strategy and Trade-off**
+
+I would choose SMOTE for the retention call list because it improves churn detection. Recall increases from 0.3485 (34.85%) with no imbalance treatment to 0.7576 (75.76%) with SMOTE. F1 also improves from 0.4554 to 0.5102.
+
+The trade-off is lower accuracy: it decreases from 0.8849 to 0.7992. Precision also falls from 0.6571 to 0.3846, meaning more non-churners may be contacted unnecessarily. ROC AUC remains similar, changing from 0.8602 to 0.8572.
+
+For a retention campaign, I would accept some additional unnecessary calls because identifying more genuine churners is the priority. SMOTE must be applied only to training data, never to the test set.
+**D-4. Outreach Threshold and Business Economics**
+
+The net-value optimal threshold is 0.30, giving a net value of ₹27,160. The F1-optimal threshold is 0.25, where net value is ₹26,700. Therefore, choosing the F1-optimal threshold instead of the net-value optimal threshold would result in a loss of ₹460 across the 478 test subscribers.
+
+If the contact cost doubles from ₹500 to ₹1,000, the revised formula becomes:
+
+Net Value = TP × ₹1,680 − (TP + FP) × ₹1,000.
+
+Recalculating all 13 tested thresholds, the highest net value is ₹8,880 at threshold 0.70. Since 0.70 is the upper limit of the tested threshold grid, thresholds above 0.70 should also be evaluated before confirming the new optimum.
+**D-5. Business Actions from Logistic Regression Coefficients**
+
+Two possible business actions based on the model coefficients are:
+
+1. Review subscribers with high monthly charges and frequent support tickets. The coefficients for `monthly_charges_inr` (+0.8951) and `tickets_90d` (+0.6118) are positive, indicating an association with higher churn risk. The business can review plan affordability and resolve recurring customer issues proactively.
+
+2. Encourage suitable autopay and longer-term contract options. The coefficient for `autopay` is -0.4106, while `contract_two-year` is -0.5593. Their negative coefficients indicate an association with lower churn risk.
+
+These coefficients show associations, not proof of causation. They do not prove that changing a subscriber's charges, payment method, or contract will necessarily prevent churn. They also do not represent direct changes in churn probability.
